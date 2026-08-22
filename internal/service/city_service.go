@@ -23,6 +23,7 @@ func (s *CityService) Generate(userID uint, name, style string, seed int64) (*mo
 	if name == "" || style == "" {
 		return nil, errors.New("城市名与风格不可为空")
 	}
+	s.generator.SetSeed(seed)
 	c, err := s.generator.Generate(name, style, seed, nil)
 	if err != nil {
 		return nil, err

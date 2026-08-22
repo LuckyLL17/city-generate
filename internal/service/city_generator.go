@@ -168,6 +168,10 @@ type Generator struct {
 
 func NewGenerator() *Generator { return &Generator{} }
 
+func (g *Generator) SetSeed(seed int64) {
+	g.rng = rand.New(rand.NewSource(seed))
+}
+
 // HashSeed 由城市名+风格得到稳定种子
 func HashSeed(name, style string) int64 {
 	h := int64(0)
@@ -185,7 +189,9 @@ func (g *Generator) Generate(name, style string, seed int64, locked []string) (*
 	if seed == 0 {
 		seed = HashSeed(name, style) ^ time.Now().UnixNano()
 	}
-	g.rng = rand.New(rand.NewSource(seed))
+	if g.rng == nil {
+		g.rng = rand.New(rand.NewSource(seed))
+	}
 	tpl := templates[style]
 	if tpl == nil {
 		return nil, fmt.Errorf("不支持的风格: %s", style)

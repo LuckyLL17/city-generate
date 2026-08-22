@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"time"
 
 	"city-generator/internal/service"
 
@@ -35,6 +36,9 @@ func (h *CityHandler) Generate(c *gin.Context) {
 	if !validStyle(req.Style) {
 		fail(c, errors.New("风格仅支持：medieval/cyberpunk/steampunk/modern"))
 		return
+	}
+	if req.Seed == 0 {
+		req.Seed = time.Now().UnixNano()
 	}
 	city, err := h.svc.Generate(h.uid(c), strings.TrimSpace(req.Name), req.Style, req.Seed)
 	if err != nil {
