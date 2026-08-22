@@ -10,8 +10,13 @@ import (
 
 // CityService 城市业务：生成、定制、集合探索
 type CityService struct {
-	repo      *repository.CityRepo
-	generator *Generator
+	repo            *repository.CityRepo
+	generator       *Generator
+	generationInput struct {
+		name  string
+		style string
+		seed  int64
+	}
 }
 
 func NewCityService(repo *repository.CityRepo, gen *Generator) *CityService {
@@ -23,7 +28,15 @@ func (s *CityService) Generate(userID uint, name, style string, seed int64) (*mo
 	if name == "" || style == "" {
 		return nil, errors.New("城市名与风格不可为空")
 	}
-	c, err := s.generator.Generate(name, style, seed, nil)
+	s.generationInput.name = name
+	s.generationInput.style = style
+	s.generationInput.seed = seed
+	c, err := s.generator.Generate(
+		s.generationInput.name,
+		s.generationInput.style,
+		s.generationInput.seed,
+		nil,
+	)
 	if err != nil {
 		return nil, err
 	}

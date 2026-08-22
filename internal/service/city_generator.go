@@ -163,7 +163,9 @@ var templates = map[string]*styleTpl{
 
 // Generator 城市生成引擎，基于风格模板与马尔可夫式造词
 type Generator struct {
-	rng *rand.Rand
+	rng         *rand.Rand
+	activeSeed  int64
+	activeStyle string
 }
 
 func NewGenerator() *Generator { return &Generator{} }
@@ -185,13 +187,15 @@ func (g *Generator) Generate(name, style string, seed int64, locked []string) (*
 	if seed == 0 {
 		seed = HashSeed(name, style) ^ time.Now().UnixNano()
 	}
-	g.rng = rand.New(rand.NewSource(seed))
-	tpl := templates[style]
+	g.activeSeed = seed
+	g.activeStyle = style
+	g.rng = rand.New(rand.NewSource(g.activeSeed))
+	tpl := templates[g.activeStyle]
 	if tpl == nil {
-		return nil, fmt.Errorf("不支持的风格: %s", style)
+		return nil, fmt.Errorf("不支持的风格: %s", g.activeStyle)
 	}
 	lockedSet := toSet(locked)
-	c := &model.City{Name: name, Style: style, Seed: seed}
+	c := &model.City{Name: name, Style: g.activeStyle, Seed: g.activeSeed}
 
 	if !lockedSet["overview"] {
 		g.genOverview(c, tpl)

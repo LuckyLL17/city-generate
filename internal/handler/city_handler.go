@@ -12,7 +12,12 @@ import (
 
 // CityHandler 城市接口：生成/查询/编辑/删除/重生成/集合/定制
 type CityHandler struct {
-	svc *service.CityService
+	svc         *service.CityService
+	generateReq struct {
+		Name  string `json:"name" binding:"required"`
+		Style string `json:"style" binding:"required"`
+		Seed  int64  `json:"seed"`
+	}
 }
 
 func NewCityHandler(svc *service.CityService) *CityHandler {
@@ -23,20 +28,19 @@ func (h *CityHandler) uid(c *gin.Context) uint { return c.GetUint("uid") }
 
 // Generate POST /api/v1/cities/generate
 func (h *CityHandler) Generate(c *gin.Context) {
-	var req struct {
-		Name  string `json:"name" binding:"required"`
-		Style string `json:"style" binding:"required"`
-		Seed  int64  `json:"seed"`
-	}
-	if err := c.ShouldBindJSON(&req); err != nil {
+	req := &h.generateReq
+	if err := c.ShouldBindJSON(req); err != nil {
 		fail(c, errors.New("城市名与风格不可为空"))
 		return
 	}
-	if !validStyle(req.Style) {
+	name := strings.TrimSpace(req.Name)
+	style := req.Style
+	seed := req.Seed
+	if !validStyle(style) {
 		fail(c, errors.New("风格仅支持：medieval/cyberpunk/steampunk/modern"))
 		return
 	}
-	city, err := h.svc.Generate(h.uid(c), strings.TrimSpace(req.Name), req.Style, req.Seed)
+	city, err := h.svc.Generate(h.uid(c), name, style, seed)
 	if err != nil {
 		fail(c, err)
 		return
