@@ -20,10 +20,10 @@ func NewCityService(repo *repository.CityRepo, gen *Generator) *CityService {
 
 // Generate 生成新城市并落库
 func (s *CityService) Generate(userID uint, name, style string, seed int64) (*model.City, error) {
+	s.generator.SetSeed(seed)
 	if name == "" || style == "" {
 		return nil, errors.New("城市名与风格不可为空")
 	}
-	s.generator.SetSeed(seed)
 	c, err := s.generator.Generate(name, style, seed, nil)
 	if err != nil {
 		return nil, err
