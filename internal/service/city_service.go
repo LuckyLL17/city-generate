@@ -85,19 +85,22 @@ func (s *CityService) Delete(userID, id uint) error {
 	return s.repo.Delete(id, userID)
 }
 
-// RegenerateModule 重新生成单个模块；被锁定字段不受影响
+// RegenerateModule 重新生成单个模块；被锁定字段不受影响。
+// module 先经 moduleKey 归一化为标准键，再用于锁定判断与生成派发，
+// 与 SetLockFields 保存时使用同一标准键，确保两端标识语义一致。
 func (s *CityService) RegenerateModule(userID, id uint, module string) (*model.City, error) {
 	c, err := s.repo.FindByIDAndOwner(id, userID)
 	if err != nil {
 		return nil, err
 	}
-	if !isLockable(module) {
+	key := moduleKey(module)
+	if key == "" || !lockableSet[key] {
 		return nil, fmt.Errorf("模块 %s 不支持重生成", module)
 	}
-	if isLocked(c, module) {
-		return nil, fmt.Errorf("模块 %s 已锁定，请先解锁", module)
+	if isLocked(c, key) {
+		return nil, fmt.Errorf("模块 %s 已锁定，请先解锁", key)
 	}
-	if err := s.generator.RegenerateModule(c, module); err != nil {
+	if err := s.generator.RegenerateModule(c, key); err != nil {
 		return nil, err
 	}
 	if err := s.repo.Update(c); err != nil {
@@ -106,17 +109,22 @@ func (s *CityService) RegenerateModule(userID, id uint, module string) (*model.C
 	return s.repo.FindByID(c.ID)
 }
 
-// SetLockFields 设置锁定字段集合
+// SetLockFields 设置锁定字段集合。字段统一经 moduleKey 归一化后去重保存，
+// 使得空白、大小写差异与重复项不会造成重复存储或表示漂移。
 func (s *CityService) SetLockFields(userID, id uint, fields []string) (*model.City, error) {
 	c, err := s.repo.FindByIDAndOwner(id, userID)
 	if err != nil {
 		return nil, err
 	}
-	clean := []string{}
+	seen := make(map[string]bool, len(fields))
+	clean := make([]string, 0, len(fields))
 	for _, f := range fields {
-		if isLockable(f) {
-			clean = append(clean, lockLabel(f))
+		key := moduleKey(f)
+		if key == "" || !lockableSet[key] || seen[key] {
+			continue
 		}
+		seen[key] = true
+		clean = append(clean, key)
 	}
 	c.LockedFields = toJSON(clean)
 	if err := s.repo.Update(c); err != nil {
