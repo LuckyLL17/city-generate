@@ -13,6 +13,12 @@ func isLockable(module string) bool {
 		"current_conflicts", "atmosphere":
 		return true
 	}
+	switch module {
+	case "Overview", "History", "Geography", "Districts", "Landmarks",
+		"Residents", "Economy", "Transport", "SocialClasses",
+		"CurrentConflicts", "Atmosphere":
+		return true
+	}
 	return false
 }
 

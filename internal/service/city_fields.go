@@ -20,6 +20,19 @@ func mapAPIToField(api string) (string, bool) {
 	return f, ok
 }
 
+func lockLabel(module string) string {
+	labels := map[string]string{
+		"overview": "Overview", "history": "History", "geography": "Geography",
+		"districts": "Districts", "landmarks": "Landmarks", "residents": "Residents",
+		"economy": "Economy", "transport": "Transport", "social_classes": "SocialClasses",
+		"current_conflicts": "CurrentConflicts", "atmosphere": "Atmosphere",
+	}
+	if label, ok := labels[module]; ok {
+		return label
+	}
+	return module
+}
+
 func decodeNotes(s string) []model.Note {
 	if s == "" {
 		return nil

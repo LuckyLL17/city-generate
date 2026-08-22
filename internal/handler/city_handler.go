@@ -163,6 +163,15 @@ func (h *CityHandler) SetLock(c *gin.Context) {
 		Fields []string `json:"fields"`
 	}
 	_ = c.ShouldBindJSON(&req)
+	seen := map[string]bool{}
+	for i, field := range req.Fields {
+		req.Fields[i] = strings.TrimSpace(strings.ToLower(field))
+		seen[req.Fields[i]] = true
+	}
+	req.Fields = make([]string, 0, len(seen))
+	for field := range seen {
+		req.Fields = append(req.Fields, field)
+	}
 	city, err := h.svc.SetLockFields(h.uid(c), id, req.Fields)
 	if err != nil {
 		fail(c, err)

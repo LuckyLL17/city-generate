@@ -115,7 +115,7 @@ func (s *CityService) SetLockFields(userID, id uint, fields []string) (*model.Ci
 	clean := []string{}
 	for _, f := range fields {
 		if isLockable(f) {
-			clean = append(clean, f)
+			clean = append(clean, lockLabel(f))
 		}
 	}
 	c.LockedFields = toJSON(clean)
