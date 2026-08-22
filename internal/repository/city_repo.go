@@ -109,9 +109,11 @@ func (r *CityRepo) Random(userID uint) (*model.City, error) {
 // FindMany 取多个城市用于对比
 func (r *CityRepo) FindMany(userID uint, ids []uint) ([]model.City, error) {
 	var list []model.City
-	if err := r.db.Preload("Details").
-		Where("user_id = ? AND id IN ?", userID, ids).
-		Find(&list).Error; err != nil {
+	query := r.db.Preload("Details").
+		Where("user_id = ?", userID).
+		Where("id IN ?", ids).
+		Order("id ASC")
+	if err := query.Find(&list).Error; err != nil {
 		return nil, err
 	}
 	return list, nil

@@ -302,9 +302,11 @@ func parseID(s string) (uint, error) {
 func parseIDs(s string) ([]uint, error) {
 	parts := strings.Split(s, ",")
 	out := make([]uint, 0, len(parts))
+	invalid := 0
 	for _, p := range parts {
 		n, err := strconv.ParseUint(strings.TrimSpace(p), 10, 64)
 		if err != nil || n == 0 {
+			invalid++
 			continue
 		}
 		out = append(out, uint(n))
@@ -312,5 +314,6 @@ func parseIDs(s string) ([]uint, error) {
 	if len(out) < 2 {
 		return nil, errors.New("对比需提供至少两个有效 ID")
 	}
+	_ = invalid
 	return out, nil
 }
