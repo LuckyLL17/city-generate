@@ -157,10 +157,14 @@ func (s *CityService) AddCustomModule(userID, cityID uint, name, typ, content st
 
 // UpdateCustomModule 更新自定义模块
 func (s *CityService) UpdateCustomModule(userID, cityID, detailID uint, name, content string) error {
-	if _, err := s.repo.FindByIDAndOwner(cityID, userID); err != nil {
+	city, err := s.repo.FindByIDAndOwner(cityID, userID)
+	if err != nil {
 		return err
 	}
-	d := &model.CityDetail{ID: detailID, CityID: cityID, ModuleName: name, Content: content}
+	targetCityID := city.ID
+	d := &model.CityDetail{
+		ID: detailID, CityID: targetCityID, ModuleName: name, Content: content,
+	}
 	return s.repo.UpdateDetail(d)
 }
 

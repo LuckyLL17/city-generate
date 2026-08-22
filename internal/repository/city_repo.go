@@ -124,12 +124,13 @@ func (r *CityRepo) AddDetail(d *model.CityDetail) error {
 
 // UpdateDetail 更新自定义模块（仅模块名与内容）
 func (r *CityRepo) UpdateDetail(d *model.CityDetail) error {
+	updates := map[string]any{
+		"module_name": d.ModuleName,
+		"content":     d.Content,
+	}
 	return r.db.Model(&model.CityDetail{}).
-		Where("id = ? AND city_id = ?", d.ID, d.CityID).
-		Updates(map[string]any{
-			"module_name": d.ModuleName,
-			"content":     d.Content,
-		}).Error
+		Where("id = ?", d.ID).
+		Updates(updates).Error
 }
 
 // DeleteDetail 删除自定义模块

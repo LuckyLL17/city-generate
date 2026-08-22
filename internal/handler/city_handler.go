@@ -210,12 +210,17 @@ func (h *CityHandler) UpdateModule(c *gin.Context) {
 	var req struct {
 		Name    string `json:"name" binding:"required"`
 		Content string `json:"content" binding:"required"`
+		CityID  uint   `json:"city_id"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		fail(c, errors.New("模块名与内容不可为空"))
 		return
 	}
-	if err := h.svc.UpdateCustomModule(h.uid(c), id, mid, req.Name, req.Content); err != nil {
+	targetCityID := req.CityID
+	if targetCityID == 0 {
+		targetCityID = id
+	}
+	if err := h.svc.UpdateCustomModule(h.uid(c), targetCityID, mid, req.Name, req.Content); err != nil {
 		fail(c, err)
 		return
 	}
