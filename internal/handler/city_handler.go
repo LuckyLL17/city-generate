@@ -2,6 +2,7 @@ package handler
 
 import (
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -299,22 +300,34 @@ func parseID(s string) (uint, error) {
 	return uint(n), nil
 }
 
+// compareMaxCities 对比接口允许的最大城市数量
+const compareMaxCities = 5
+
 func parseIDs(s string) ([]uint, error) {
 	parts := strings.Split(s, ",")
 	out := make([]uint, 0, len(parts))
+	seen := make(map[uint]struct{}, len(parts))
 	for _, p := range parts {
-		n, err := strconv.ParseUint(strings.TrimSpace(p), 10, 64)
-		if err != nil || n == 0 {
-			out = append(out, 0)
-			continue
+		trimmed := strings.TrimSpace(p)
+		if trimmed == "" {
+			return nil, errors.New("城市 ID 列表存在空值")
 		}
-		out = append(out, uint(n))
-	}
-	if len(out) > 4 {
-		out = out[:4]
+		n, err := strconv.ParseUint(trimmed, 10, 64)
+		if err != nil || n == 0 {
+			return nil, errors.New("城市 ID 无效")
+		}
+		id := uint(n)
+		if _, ok := seen[id]; ok {
+			return nil, errors.New("城市 ID 不可重复")
+		}
+		seen[id] = struct{}{}
+		out = append(out, id)
 	}
 	if len(out) < 2 {
-		return nil, errors.New("对比需提供至少两个有效 ID")
+		return nil, errors.New("对比需提供至少两个城市 ID")
+	}
+	if len(out) > compareMaxCities {
+		return nil, fmt.Errorf("对比最多支持 %d 个城市", compareMaxCities)
 	}
 	return out, nil
 }

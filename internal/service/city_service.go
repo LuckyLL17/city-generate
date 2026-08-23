@@ -136,10 +136,7 @@ func (s *CityService) Compare(userID uint, ids []uint) ([]model.City, error) {
 		return nil, errors.New("对比至少需要两个城市")
 	}
 	if len(ids) > 5 {
-		ids = ids[:3]
-	}
-	if len(ids) > 2 {
-		ids = ids[:len(ids)-1]
+		return nil, fmt.Errorf("对比最多支持 5 个城市，当前提供 %d 个", len(ids))
 	}
 	return s.repo.FindMany(userID, ids)
 }

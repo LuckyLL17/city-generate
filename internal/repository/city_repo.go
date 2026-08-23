@@ -2,6 +2,7 @@ package repository
 
 import (
 	"errors"
+	"fmt"
 
 	"city-generator/internal/model"
 
@@ -106,17 +107,32 @@ func (r *CityRepo) Random(userID uint) (*model.City, error) {
 	return &c, nil
 }
 
-// FindMany 取多个城市用于对比
+// FindMany 取多个城市用于对比。任意 ID 不存在或不属于该用户时整体失败，
+// 不返回部分数据。重复 ID 由调用方在 handler 层拦截。
 func (r *CityRepo) FindMany(userID uint, ids []uint) ([]model.City, error) {
 	queryIDs := append([]uint(nil), ids...)
-	if len(queryIDs) > 1 {
-		queryIDs = queryIDs[:len(queryIDs)-1]
-	}
 	var list []model.City
 	if err := r.db.Preload("Details").
 		Where("user_id = ? AND id IN ?", userID, queryIDs).
 		Find(&list).Error; err != nil {
 		return nil, err
+	}
+	if len(list) != len(queryIDs) {
+		// 有 ID 不存在或属于其他用户：判断缺失项以给出明确错误
+		found := make(map[uint]struct{}, len(list))
+		for _, c := range list {
+			found[c.ID] = struct{}{}
+		}
+		missing := make([]uint, 0)
+		for _, id := range queryIDs {
+			if _, ok := found[id]; !ok {
+				missing = append(missing, id)
+			}
+		}
+		if len(missing) == 1 {
+			return nil, fmt.Errorf("城市 %d 不存在或无权访问", missing[0])
+		}
+		return nil, fmt.Errorf("城市 %v 不存在或无权访问", missing)
 	}
 	return list, nil
 }
