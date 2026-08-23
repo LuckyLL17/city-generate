@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"strings"
 
 	"city-generator/api"
 	"city-generator/config"
@@ -66,12 +67,37 @@ func newLogger(level string) *zap.Logger {
 }
 
 func initDB(dsn string) (*gorm.DB, error) {
+	// _pragma 参数通过 DSN 配置 SQLite，保证并发写入不立刻触发 "database is locked"：
+	// journal_mode=WAL 允许读写并发，busy_timeout 在拿不到锁时等待而非立即失败。
+	// 同时将连接数限制为 1：SQLite 写锁是库级互斥的，多连接只会放大锁竞争。
+	dsn = sqliteConstrain(dsn)
 	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
 	if err != nil {
 		return nil, err
+	}
+	if sqlDB, err := db.DB(); err == nil {
+		sqlDB.SetMaxOpenConns(1)
 	}
 	if err := db.AutoMigrate(&model.User{}, &model.City{}, &model.CityDetail{}); err != nil {
 		return nil, err
 	}
 	return db, nil
+}
+
+// sqliteConstrain 为 DSN 追加并发友好的 PRAGMA；以 ? 或 & 分隔，幂等追加。
+func sqliteConstrain(dsn string) string {
+	pragmas := []string{
+		"_pragma=journal_mode(WAL)",
+		"_pragma=busy_timeout(5000)",
+		"_pragma=foreign_keys(1)",
+	}
+	sep := "?"
+	if strings.Contains(dsn, "?") {
+		sep = "&"
+	}
+	for _, p := range pragmas {
+		dsn += sep + p
+		sep = "&"
+	}
+	return dsn
 }

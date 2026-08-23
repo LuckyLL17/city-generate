@@ -12,12 +12,7 @@ import (
 
 // CityHandler 城市接口：生成/查询/编辑/删除/重生成/集合/定制
 type CityHandler struct {
-	svc         *service.CityService
-	generateReq struct {
-		Name  string `json:"name" binding:"required"`
-		Style string `json:"style" binding:"required"`
-		Seed  int64  `json:"seed"`
-	}
+	svc *service.CityService
 }
 
 func NewCityHandler(svc *service.CityService) *CityHandler {
@@ -27,9 +22,14 @@ func NewCityHandler(svc *service.CityService) *CityHandler {
 func (h *CityHandler) uid(c *gin.Context) uint { return c.GetUint("uid") }
 
 // Generate POST /api/v1/cities/generate
+// req 为方法局部变量，避免并发请求共享请求体导致字段互相覆盖。
 func (h *CityHandler) Generate(c *gin.Context) {
-	req := &h.generateReq
-	if err := c.ShouldBindJSON(req); err != nil {
+	var req struct {
+		Name  string `json:"name" binding:"required"`
+		Style string `json:"style" binding:"required"`
+		Seed  int64  `json:"seed"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
 		fail(c, errors.New("城市名与风格不可为空"))
 		return
 	}

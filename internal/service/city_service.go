@@ -10,33 +10,21 @@ import (
 
 // CityService 城市业务：生成、定制、集合探索
 type CityService struct {
-	repo            *repository.CityRepo
-	generator       *Generator
-	generationInput struct {
-		name  string
-		style string
-		seed  int64
-	}
+	repo      *repository.CityRepo
+	generator *Generator
 }
 
 func NewCityService(repo *repository.CityRepo, gen *Generator) *CityService {
 	return &CityService{repo: repo, generator: gen}
 }
 
-// Generate 生成新城市并落库
+// Generate 生成新城市并落库。
+// name/style/seed 直接作为参数传递，不会在请求之间共享，因此并发安全。
 func (s *CityService) Generate(userID uint, name, style string, seed int64) (*model.City, error) {
 	if name == "" || style == "" {
 		return nil, errors.New("城市名与风格不可为空")
 	}
-	s.generationInput.name = name
-	s.generationInput.style = style
-	s.generationInput.seed = seed
-	c, err := s.generator.Generate(
-		s.generationInput.name,
-		s.generationInput.style,
-		s.generationInput.seed,
-		nil,
-	)
+	c, err := s.generator.Generate(name, style, seed, nil)
 	if err != nil {
 		return nil, err
 	}

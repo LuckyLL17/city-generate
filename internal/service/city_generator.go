@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/rand"
+	"sort"
 	"strings"
 	"time"
 
@@ -161,14 +162,21 @@ var templates = map[string]*styleTpl{
 	},
 }
 
-// Generator 城市生成引擎，基于风格模板与马尔可夫式造词
-type Generator struct {
-	rng         *rand.Rand
-	activeSeed  int64
-	activeStyle string
-}
+// Generator 城市生成引擎，基于风格模板与马尔可夫式造词。
+// Generator 本身无状态，可被多个 goroutine 共享；每次生成都在独立的
+// genScope 中持有一组私有随机状态，互不污染。
+type Generator struct{}
 
 func NewGenerator() *Generator { return &Generator{} }
+
+// genScope 单次生成的作用域，持有该次生成专属的随机源与上下文。
+// 它不会被并发访问：每次 Generate / RegenerateModule 都新建一个 genScope。
+type genScope struct {
+	rng   *rand.Rand
+	seed  int64
+	style string
+	tpl   *styleTpl
+}
 
 // HashSeed 由城市名+风格得到稳定种子
 func HashSeed(name, style string) int64 {
@@ -182,53 +190,58 @@ func HashSeed(name, style string) int64 {
 	return h
 }
 
-// Generate 生成完整城市；locked 中的模块将被跳过
+// Generate 生成完整城市；locked 中的模块将被跳过。
+// 随机状态封装在本次调用局部的 genScope 中，调用结束即丢弃，
+// 因此并发请求各自独立、互不污染。
 func (g *Generator) Generate(name, style string, seed int64, locked []string) (*model.City, error) {
+	tpl := templates[style]
+	if tpl == nil {
+		return nil, fmt.Errorf("不支持的风格: %s", style)
+	}
 	if seed == 0 {
 		seed = HashSeed(name, style) ^ time.Now().UnixNano()
 	}
-	g.activeSeed = seed
-	g.activeStyle = style
-	g.rng = rand.New(rand.NewSource(g.activeSeed))
-	tpl := templates[g.activeStyle]
-	if tpl == nil {
-		return nil, fmt.Errorf("不支持的风格: %s", g.activeStyle)
+	s := &genScope{
+		rng:   rand.New(rand.NewSource(seed)),
+		seed:  seed,
+		style: style,
+		tpl:   tpl,
 	}
 	lockedSet := toSet(locked)
-	c := &model.City{Name: name, Style: g.activeStyle, Seed: g.activeSeed}
+	c := &model.City{Name: name, Style: style, Seed: seed}
 
 	if !lockedSet["overview"] {
-		g.genOverview(c, tpl)
+		s.genOverview(c)
 	}
 	if !lockedSet["geography"] {
-		g.genGeography(c, tpl)
+		s.genGeography(c)
 	}
 	if !lockedSet["history"] {
-		g.genHistory(c, tpl)
+		s.genHistory(c)
 	}
 	if !lockedSet["districts"] {
-		g.genDistricts(c, tpl)
+		s.genDistricts(c)
 	}
 	if !lockedSet["landmarks"] {
-		g.genLandmarks(c, tpl)
+		s.genLandmarks(c)
 	}
 	if !lockedSet["residents"] {
-		g.genResidents(c, tpl)
+		s.genResidents(c)
 	}
 	if !lockedSet["economy"] {
-		g.genEconomy(c, tpl)
+		s.genEconomy(c)
 	}
 	if !lockedSet["transport"] {
-		g.genTransport(c, tpl)
+		s.genTransport(c)
 	}
 	if !lockedSet["social_classes"] {
-		g.genSocialClasses(c, tpl)
+		s.genSocialClasses(c)
 	}
 	if !lockedSet["current_conflicts"] {
-		g.genConflicts(c, tpl)
+		s.genConflicts(c)
 	}
 	if !lockedSet["atmosphere"] {
-		g.genAtmosphere(c, tpl)
+		s.genAtmosphere(c)
 	}
 	if c.Tags == "" {
 		c.Tags = toJSON([]string{style, tagByPopulation(c.Population)})
@@ -236,50 +249,55 @@ func (g *Generator) Generate(name, style string, seed int64, locked []string) (*
 	return c, nil
 }
 
-// RegenerateModule 仅重新生成指定模块，保留其余字段
+// RegenerateModule 仅重新生成指定模块，保留其余字段。
+// 每次调用构建独立的 genScope，与其它并发重生成请求互不干扰。
 func (g *Generator) RegenerateModule(c *model.City, module string) error {
 	tpl := templates[c.Style]
 	if tpl == nil {
 		return fmt.Errorf("不支持的风格: %s", c.Style)
 	}
-	if g.rng == nil {
-		g.rng = rand.New(rand.NewSource(c.Seed + int64(len(module))*97))
+	s := &genScope{
+		rng:   rand.New(rand.NewSource(c.Seed + int64(len(module))*97)),
+		seed:  c.Seed,
+		style: c.Style,
+		tpl:   tpl,
 	}
 	switch module {
 	case "overview":
-		g.genOverview(c, tpl)
+		s.genOverview(c)
 	case "geography":
-		g.genGeography(c, tpl)
+		s.genGeography(c)
 	case "history":
-		g.genHistory(c, tpl)
+		s.genHistory(c)
 	case "districts":
-		g.genDistricts(c, tpl)
+		s.genDistricts(c)
 	case "landmarks":
-		g.genLandmarks(c, tpl)
+		s.genLandmarks(c)
 	case "residents":
-		g.genResidents(c, tpl)
+		s.genResidents(c)
 	case "economy":
-		g.genEconomy(c, tpl)
+		s.genEconomy(c)
 	case "transport":
-		g.genTransport(c, tpl)
+		s.genTransport(c)
 	case "social_classes":
-		g.genSocialClasses(c, tpl)
+		s.genSocialClasses(c)
 	case "current_conflicts":
-		g.genConflicts(c, tpl)
+		s.genConflicts(c)
 	case "atmosphere":
-		g.genAtmosphere(c, tpl)
+		s.genAtmosphere(c)
 	default:
 		return fmt.Errorf("未知的模块: %s", module)
 	}
 	return nil
 }
 
-func (g *Generator) genOverview(c *model.City, t *styleTpl) {
-	aliasCount := 1 + g.rng.Intn(2)
+func (s *genScope) genOverview(c *model.City) {
+	t := s.tpl
+	aliasCount := 1 + s.rng.Intn(2)
 	aliases := make([]string, 0, aliasCount)
 	used := map[string]bool{}
 	for i := 0; i < aliasCount; i++ {
-		name := markovName(t.NameFragments, g.rng) + g.pick(t.Suffixes)
+		name := markovName(t.NameFragments, s.rng) + s.pick(t.Suffixes)
 		if used[name] || name == c.Name {
 			continue
 		}
@@ -287,12 +305,12 @@ func (g *Generator) genOverview(c *model.City, t *styleTpl) {
 		aliases = append(aliases, name)
 	}
 	c.Aliases = toJSON(uniq(aliases))
-	c.Motto = g.pick(t.Mottos)
+	c.Motto = s.pick(t.Mottos)
 	years := foundingYears(c.Seed)
-	c.FoundedYear = fmt.Sprintf("约%d年前，由%s建立", years, g.pick(t.Founders))
-	pop := (5 + g.rng.Intn(95)) * 10
+	c.FoundedYear = fmt.Sprintf("约%d年前，由%s建立", years, s.pick(t.Founders))
+	pop := (5 + s.rng.Intn(95)) * 10
 	c.Population = fmt.Sprintf("约%d万", pop)
-	area := (10 + g.rng.Intn(90))
+	area := (10 + s.rng.Intn(90))
 	c.Area = fmt.Sprintf("约%d平方公里", area)
 }
 
@@ -305,23 +323,25 @@ func foundingYears(seed int64) int {
 	return 120 + int(s%580)
 }
 
-func (g *Generator) genGeography(c *model.City, t *styleTpl) {
-	c.Terrain = g.pick(t.Terrains)
-	c.Climate = g.pick(t.Climates)
-	c.Rivers = g.pick(t.Rivers)
-	resCount := 1 + g.rng.Intn(2)
-	c.Resources = toJSON(g.pickN(t.Resources, resCount))
+func (s *genScope) genGeography(c *model.City) {
+	t := s.tpl
+	c.Terrain = s.pick(t.Terrains)
+	c.Climate = s.pick(t.Climates)
+	c.Rivers = s.pick(t.Rivers)
+	resCount := 1 + s.rng.Intn(2)
+	c.Resources = toJSON(s.pickN(t.Resources, resCount))
 }
 
-func (g *Generator) genHistory(c *model.City, t *styleTpl) {
+func (s *genScope) genHistory(c *model.City) {
+	t := s.tpl
 	events := make([]model.HistoryEvent, 0, 3)
 	baseYears := foundingYears(c.Seed)
 	quarter := baseYears / 4
 	if quarter < 10 {
 		quarter = 10
 	}
-	gap1 := 10 + g.rng.Intn(quarter)
-	gap2 := 10 + g.rng.Intn(quarter)
+	gap1 := 10 + s.rng.Intn(quarter)
+	gap2 := 10 + s.rng.Intn(quarter)
 	disasterYears := baseYears - gap1
 	reformYears := disasterYears - gap2
 	if reformYears < 5 {
@@ -335,7 +355,7 @@ func (g *Generator) genHistory(c *model.City, t *styleTpl) {
 		Year:  fmt.Sprintf("约%d年前", baseYears),
 		Title: "建城",
 		Description: fillEvent(t.Events[0], map[string]string{
-			"years": itoa(baseYears), "founder": g.pick(t.Founders), "reason": g.pick(reasons),
+			"years": itoa(baseYears), "founder": s.pick(t.Founders), "reason": s.pick(reasons),
 		}),
 		Consequence: "人口开始聚居",
 	})
@@ -343,41 +363,42 @@ func (g *Generator) genHistory(c *model.City, t *styleTpl) {
 		Year:  fmt.Sprintf("约%d年前", disasterYears),
 		Title: "动荡",
 		Description: fillEvent(t.Events[1], map[string]string{
-			"years": itoa(baseYears), "gap": itoa(gap1), "disaster": g.pick(disasters),
+			"years": itoa(baseYears), "gap": itoa(gap1), "disaster": s.pick(disasters),
 		}),
-		Consequence: g.pick(consequences),
+		Consequence: s.pick(consequences),
 	})
 	events = append(events, model.HistoryEvent{
 		Year:  fmt.Sprintf("约%d年前", reformYears),
 		Title: "改革",
 		Description: fillEvent(t.Events[2], map[string]string{
-			"years": itoa(baseYears), "gap": itoa(gap2), "reform": g.pick(reforms),
+			"years": itoa(baseYears), "gap": itoa(gap2), "reform": s.pick(reforms),
 		}),
 		Consequence: "奠定今日行政与阶层格局",
 	})
 	c.History = toJSON(events)
 }
 
-func (g *Generator) genDistricts(c *model.City, t *styleTpl) {
-	count := 5 + g.rng.Intn(4)
+func (s *genScope) genDistricts(c *model.City) {
+	t := s.tpl
+	count := 5 + s.rng.Intn(4)
 	functions := []string{"最古老区域", "富人聚居区", "手工业集中地", "商业中心", "新兴工业区",
 		"码头与仓储", "学府与文教", "平民聚居区", "军政中枢", "娱乐与红灯区"}
 	districts := make([]model.District, 0, count)
 	used := map[string]bool{}
 	for i := 0; i < count; i++ {
-		name := markovName(t.NameFragments, g.rng) + g.pick(t.Suffixes)
+		name := markovName(t.NameFragments, s.rng) + s.pick(t.Suffixes)
 		for used[name] {
-			name = markovName(t.NameFragments, g.rng) + g.pick(t.Suffixes)
+			name = markovName(t.NameFragments, s.rng) + s.pick(t.Suffixes)
 		}
 		used[name] = true
 		districts = append(districts, model.District{
-			Name: name, Function: g.pick(functions),
+			Name: name, Function: s.pick(functions),
 		})
 	}
 	c.Districts = toJSON(districts)
 }
 
-func (g *Generator) genLandmarks(c *model.City, t *styleTpl) {
+func (s *genScope) genLandmarks(c *model.City) {
 	var districts []model.District
 	if c.Districts != "" {
 		_ = json.Unmarshal([]byte(c.Districts), &districts)
@@ -386,88 +407,94 @@ func (g *Generator) genLandmarks(c *model.City, t *styleTpl) {
 	prefixes := []string{"大", "古", "新", "中央", "皇家", "旧", "圣"}
 	types := []string{"广场", "塔楼", "教堂", "市场", "码头", "神殿", "车站", "博物馆", "歌剧院"}
 	for _, d := range districts {
-		n := 2 + g.rng.Intn(2)
+		n := 2 + s.rng.Intn(2)
 		for i := 0; i < n; i++ {
 			landmarks = append(landmarks, model.Landmark{
-				Name:        g.pick(prefixes) + g.pick(types),
+				Name:        s.pick(prefixes) + s.pick(types),
 				Description: fmt.Sprintf("%s的标志性建筑，承载%s的记忆", d.Name, d.Function),
 				District:    d.Name,
 			})
 		}
 	}
 	landmarks = append(landmarks, model.Landmark{
-		Name: g.pick(prefixes) + "城门", Description: "全城的象征性入口", CityWide: true,
+		Name: s.pick(prefixes) + "城门", Description: "全城的象征性入口", CityWide: true,
 	})
 	landmarks = append(landmarks, model.Landmark{
-		Name: c.Name + "中央" + g.pick(types), Description: "贯穿全城的核心地标", CityWide: true,
+		Name: c.Name + "中央" + s.pick(types), Description: "贯穿全城的核心地标", CityWide: true,
 	})
 	c.Landmarks = toJSON(landmarks)
 }
 
-func (g *Generator) genResidents(c *model.City, t *styleTpl) {
+func (s *genScope) genResidents(c *model.City) {
+	t := s.tpl
 	r := model.Residents{
-		Ethnicity:   g.pickN(t.Ethnicities, 1+g.rng.Intn(2)),
-		Language:    g.pick(t.Languages),
-		Religion:    g.pick(t.Religions),
-		Personality: g.pickN(t.Personalities, 1+g.rng.Intn(2)),
+		Ethnicity:   s.pickN(t.Ethnicities, 1+s.rng.Intn(2)),
+		Language:    s.pick(t.Languages),
+		Religion:    s.pick(t.Religions),
+		Personality: s.pickN(t.Personalities, 1+s.rng.Intn(2)),
 	}
 	c.Residents = toJSON(r)
 }
 
-func (g *Generator) genEconomy(c *model.City, t *styleTpl) {
+func (s *genScope) genEconomy(c *model.City) {
+	t := s.tpl
 	resources := decodeStrings(c.Resources)
-	pillar := g.pickN(t.Industries, 2)
+	pillar := s.pickN(t.Industries, 2)
 	if len(resources) > 0 {
 		pillar = append(pillar, "依托"+resources[0]+"的资源型产业")
 	}
 	e := model.Economy{
 		PillarIndustries:  pillar,
-		SpecialtyProducts: g.pickN(t.Products, 1+g.rng.Intn(2)),
-		TradePartners:     g.pickN(t.Partners, 1+g.rng.Intn(2)),
+		SpecialtyProducts: s.pickN(t.Products, 1+s.rng.Intn(2)),
+		TradePartners:     s.pickN(t.Partners, 1+s.rng.Intn(2)),
 	}
 	c.Economy = toJSON(e)
 }
 
-func (g *Generator) genTransport(c *model.City, t *styleTpl) {
+func (s *genScope) genTransport(c *model.City) {
+	t := s.tpl
 	c.Transport = toJSON(model.Transport{
-		External: g.pickN(t.ExtTransports, 1+g.rng.Intn(2)),
-		Internal: g.pickN(t.IntTransports, 2),
+		External: s.pickN(t.ExtTransports, 1+s.rng.Intn(2)),
+		Internal: s.pickN(t.IntTransports, 2),
 	})
 }
 
-func (g *Generator) genSocialClasses(c *model.City, t *styleTpl) {
-	n := 3 + g.rng.Intn(2)
+func (s *genScope) genSocialClasses(c *model.City) {
+	t := s.tpl
+	n := 3 + s.rng.Intn(2)
 	classes := make([]model.SocialClass, 0, n)
-	chosen := g.pickN(t.Classes, n)
+	chosen := s.pickN(t.Classes, n)
 	statuses := []string{"统治阶层", "中坚力量", "受压迫者", "新兴势力"}
 	for i, name := range chosen {
 		classes = append(classes, model.SocialClass{
-			Name: name, Proportion: fmt.Sprintf("约%d%%", 40-i*10), Status: g.pick(statuses),
+			Name: name, Proportion: fmt.Sprintf("约%d%%", 40-i*10), Status: s.pick(statuses),
 		})
 	}
 	c.SocialClasses = toJSON(classes)
 }
 
-func (g *Generator) genConflicts(c *model.City, t *styleTpl) {
-	n := 2 + g.rng.Intn(2)
+func (s *genScope) genConflicts(c *model.City) {
+	t := s.tpl
+	n := 2 + s.rng.Intn(2)
 	conflicts := make([]model.Conflict, 0, n)
 	intensities := []string{"一触即发", "持续发酵", "暗流涌动", "已被压制"}
 	for i := 0; i < n; i++ {
 		conflicts = append(conflicts, model.Conflict{
-			Category:  g.pick(t.ConflictCats),
+			Category:  s.pick(t.ConflictCats),
 			Title:     t.ConflictCats[i%len(t.ConflictCats)] + "张力",
-			Desc:      g.pick(t.ConflictDescs),
-			Intensity: g.pick(intensities),
+			Desc:      s.pick(t.ConflictDescs),
+			Intensity: s.pick(intensities),
 		})
 	}
 	c.CurrentConflicts = toJSON(conflicts)
 }
 
-func (g *Generator) genAtmosphere(c *model.City, t *styleTpl) {
+func (s *genScope) genAtmosphere(c *model.City) {
+	t := s.tpl
 	c.Atmosphere = toJSON(model.Atmosphere{
-		Color: g.pick(t.Colors),
-		Smell: g.pick(t.Smells),
-		Sound: g.pick(t.Sounds),
+		Color: s.pick(t.Colors),
+		Smell: s.pick(t.Smells),
+		Sound: s.pick(t.Sounds),
 	})
 }
 
@@ -512,26 +539,36 @@ func buildChain(samples []string, order int) map[string][]string {
 }
 
 func chainStart(chain map[string][]string, rng *rand.Rand) string {
+	// 不能依赖 map 迭代顺序选起点：Go 的 map 迭代是随机的，
+	// 会使相同种子的生成结果不可复现。这里收集 key 并稳定排序，
+	// 再由 rng 选定索引，保证确定性且与种子相关联。
+	keys := make([]string, 0, len(chain))
 	for k := range chain {
-		return k
+		keys = append(keys, k)
 	}
-	return ""
+	if len(keys) == 0 {
+		return ""
+	}
+	sort.Strings(keys)
+	return keys[rng.Intn(len(keys))]
 }
 
 // --- 工具函数 ---
 
-func (g *Generator) pick(pool []string) string {
+// pick 从词池中随机取一个（genScope 内调用）。
+func (s *genScope) pick(pool []string) string {
 	if len(pool) == 0 {
 		return ""
 	}
-	return pool[g.rng.Intn(len(pool))]
+	return pool[s.rng.Intn(len(pool))]
 }
 
-func (g *Generator) pickN(pool []string, n int) []string {
+// pickN 从词池中无重复地取 n 个（genScope 内调用）。
+func (s *genScope) pickN(pool []string, n int) []string {
 	if n > len(pool) {
 		n = len(pool)
 	}
-	perm := g.rng.Perm(len(pool))
+	perm := s.rng.Perm(len(pool))
 	out := make([]string, 0, n)
 	for i := 0; i < n; i++ {
 		out = append(out, pool[perm[i]])
