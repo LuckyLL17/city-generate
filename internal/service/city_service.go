@@ -3,6 +3,7 @@ package service
 import (
 	"errors"
 	"fmt"
+	"sync"
 
 	"city-generator/internal/model"
 	"city-generator/internal/repository"
@@ -12,11 +13,19 @@ import (
 type CityService struct {
 	repo      *repository.CityRepo
 	generator *Generator
-	lastNote  *model.City
+
+	// noteLocks 按城市 ID 串行化备注追加，避免并发读改写互相覆盖丢失。
+	noteLocks sync.Map // map[uint]*sync.Mutex
 }
 
 func NewCityService(repo *repository.CityRepo, gen *Generator) *CityService {
 	return &CityService{repo: repo, generator: gen}
+}
+
+// noteMutex 返回某城市的互斥锁（按需创建）。
+func (s *CityService) noteMutex(id uint) *sync.Mutex {
+	v, _ := s.noteLocks.LoadOrStore(id, &sync.Mutex{})
+	return v.(*sync.Mutex)
 }
 
 // Generate 生成新城市并落库
@@ -175,18 +184,15 @@ func (s *CityService) DeleteCustomModule(userID, cityID, detailID uint) error {
 
 // AddNote 追加灵感备注到 CustomNotes
 func (s *CityService) AddNote(userID, id uint, title, body string) (*model.City, error) {
-	c, err := s.repo.FindByIDAndOwner(id, userID)
-	if err != nil {
+	// 按城市串行化读改写：防止并发追加互相覆盖导致部分备注丢失。
+	// 归属校验与追加都在事务内完成（见 AppendNote），避免锁外的并发读与写事务冲突。
+	mu := s.noteMutex(id)
+	mu.Lock()
+	defer mu.Unlock()
+	if err := s.repo.AppendNote(id, userID, model.Note{Title: title, Body: body}); err != nil {
 		return nil, err
 	}
-	notes := decodeNotes(c.CustomNotes)
-	notes = append(notes, model.Note{Title: title, Body: body})
-	c.CustomNotes = toJSON(notes)
-	s.lastNote = c
-	if err := s.repo.Update(c); err != nil {
-		return nil, err
-	}
-	return s.repo.FindByID(s.lastNote.ID)
+	return s.repo.FindByID(id)
 }
 
 // SetTags 覆盖城市标签

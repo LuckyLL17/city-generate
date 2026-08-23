@@ -66,10 +66,18 @@ func newLogger(level string) *zap.Logger {
 }
 
 func initDB(dsn string) (*gorm.DB, error) {
+	// 设置 busy_timeout：并发写入时等待而非立即报 “database is locked”，
+	// 配合事务内的读改写避免丢失更新。
 	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
 	if err != nil {
 		return nil, err
 	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		return nil, err
+	}
+	// 命中 SQLite 驱动的 _busy_timeout pragma（毫秒），5000ms 足以等过短暂写锁。
+	_, _ = sqlDB.Exec("PRAGMA busy_timeout = 5000")
 	if err := db.AutoMigrate(&model.User{}, &model.City{}, &model.CityDetail{}); err != nil {
 		return nil, err
 	}

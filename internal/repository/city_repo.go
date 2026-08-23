@@ -90,6 +90,30 @@ func (r *CityRepo) UpdateField(id uint, field, value string) error {
 		Update(field, value).Error
 }
 
+// AppendNote 在事务内读取当前备注、追加一条后写回 custom_notes 列。
+// 仅更新 custom_notes 单列，避免与并发的其他字段写入互相覆盖（丢失更新）。
+// 调用方负责按城市串行化，事务内读改写保证单条 UPDATE 原子落库。
+func (r *CityRepo) AppendNote(id, userID uint, note model.Note) error {
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		var c model.City
+		if err := tx.Select("id", "user_id", "custom_notes").
+			First(&c, "id = ?", id).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrCityNotFound
+			}
+			return err
+		}
+		if c.UserID != userID {
+			return ErrForbidden
+		}
+		notes := model.DecodeNotes(c.CustomNotes)
+		notes = append(notes, note)
+		return tx.Model(&model.City{}).
+			Where("id = ?", id).
+			Update("custom_notes", model.ToJSON(notes)).Error
+	})
+}
+
 // Delete 删除城市（自定义模块随级联删除）
 func (r *CityRepo) Delete(id, userID uint) error {
 	if _, err := r.FindByIDAndOwner(id, userID); err != nil {

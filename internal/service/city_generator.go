@@ -555,13 +555,7 @@ func uniq(items []string) []string {
 	return out
 }
 
-func toJSON(v any) string {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return ""
-	}
-	return string(b)
-}
+func toJSON(v any) string { return model.ToJSON(v) }
 
 func decodeStrings(s string) []string {
 	if s == "" {

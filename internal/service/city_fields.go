@@ -1,10 +1,6 @@
 package service
 
-import (
-	"encoding/json"
-
-	"city-generator/internal/model"
-)
+import "city-generator/internal/model"
 
 func mapAPIToField(api string) (string, bool) {
 	m := map[string]string{
@@ -20,11 +16,4 @@ func mapAPIToField(api string) (string, bool) {
 	return f, ok
 }
 
-func decodeNotes(s string) []model.Note {
-	if s == "" {
-		return nil
-	}
-	var out []model.Note
-	_ = json.Unmarshal([]byte(s), &out)
-	return out
-}
+func decodeNotes(s string) []model.Note { return model.DecodeNotes(s) }

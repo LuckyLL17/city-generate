@@ -15,11 +15,6 @@ type CityHandler struct {
 	svc *service.CityService
 }
 
-var sharedNoteRequest struct {
-	Title string `json:"title" binding:"required"`
-	Body  string `json:"body" binding:"required"`
-}
-
 func NewCityHandler(svc *service.CityService) *CityHandler {
 	return &CityHandler{svc: svc}
 }
@@ -253,7 +248,10 @@ func (h *CityHandler) AddNote(c *gin.Context) {
 		fail(c, err)
 		return
 	}
-	req := &sharedNoteRequest
+	req := struct {
+		Title string `json:"title" binding:"required"`
+		Body  string `json:"body" binding:"required"`
+	}{}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		fail(c, errors.New("标题与正文不可为空"))
 		return
