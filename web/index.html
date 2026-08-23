@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>虚构城市生成器</title>
+  <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand" id="brand">
+      <span class="logo">⌬</span>
+      <span>虚构城市生成器</span>
+    </div>
+    <nav class="nav" id="nav"></nav>
+    <div class="userbox" id="userbox"></div>
+  </header>
+
+  <main id="app" class="container"></main>
+
+  <footer class="footer">基于 Go + Gin + GORM 构建 · 世界构建者的随想工具</footer>
+
+  <!-- 登录/注册 -->
+  <template id="tpl-auth">
+    <section class="auth-wrap">
+      <div class="auth-card">
+        <h2 id="auth-title">登录</h2>
+        <input id="auth-username" class="ipt" placeholder="用户名（≥3位）" />
+        <input id="auth-password" class="ipt" type="password" placeholder="密码（≥6位）" />
+        <input id="auth-nickname" class="ipt hidden" placeholder="昵称（可选）" />
+        <button id="auth-submit" class="btn primary">登录</button>
+        <p class="link" id="auth-toggle">还没有账号？去注册 →</p>
+        <p class="hint" id="auth-hint"></p>
+      </div>
+    </section>
+  </template>
+
+  <!-- 生成表单 -->
+  <template id="tpl-generate">
+    <section class="panel">
+      <h2>生成新城市</h2>
+      <div class="form-row">
+        <input id="gen-name" class="ipt" placeholder="城市名称，如：晨曦之城" />
+        <select id="gen-style" class="ipt">
+          <option value="medieval">中世纪</option>
+          <option value="cyberpunk">赛博朋克</option>
+          <option value="steampunk">蒸汽朋克</option>
+          <option value="modern">现代</option>
+        </select>
+        <input id="gen-seed" class="ipt short" placeholder="种子(可选)" />
+        <button id="gen-btn" class="btn primary">生成</button>
+      </div>
+      <p class="hint" id="gen-hint"></p>
+    </section>
+  </template>
+
+  <!-- 城市列表 -->
+  <template id="tpl-list">
+    <section class="panel">
+      <div class="panel-head">
+        <h2>我的城市集合</h2>
+        <div class="actions">
+          <input id="list-keyword" class="ipt short" placeholder="搜索名称/别名" />
+          <select id="list-style" class="ipt short">
+            <option value="">全部风格</option>
+            <option value="medieval">中世纪</option>
+            <option value="cyberpunk">赛博朋克</option>
+            <option value="steampunk">蒸汽朋克</option>
+            <option value="modern">现代</option>
+          </select>
+          <button id="list-search" class="btn">搜索</button>
+          <button id="list-random" class="btn">随机浏览</button>
+        </div>
+      </div>
+      <div id="city-grid" class="grid"></div>
+      <div class="pager" id="pager"></div>
+      <div id="compare-bar" class="compare-bar hidden">
+        <span id="compare-info"></span>
+        <button id="compare-go" class="btn primary">对比选中</button>
+        <button id="compare-clear" class="btn">取消</button>
+      </div>
+    </section>
+  </template>
+
+  <!-- 城市详情 -->
+  <template id="tpl-detail">
+    <section class="detail">
+      <div class="detail-head">
+        <button class="btn" id="back-btn">← 返回</button>
+        <h2 id="d-name"></h2>
+        <span class="badge" id="d-style"></span>
+        <div class="actions">
+          <button class="btn" data-export="markdown">Markdown</button>
+          <button class="btn" data-export="json">JSON</button>
+          <button class="btn" data-export="pdf">PDF</button>
+          <button class="btn" data-export="thumbnail">缩略图</button>
+          <button class="btn" data-export="copy">复制文本</button>
+          <button class="btn danger" id="d-delete">删除</button>
+        </div>
+      </div>
+      <p class="motto" id="d-motto"></p>
+      <div class="meta" id="d-meta"></div>
+      <div class="lockbar" id="d-lockbar"></div>
+      <div id="d-modules" class="modules"></div>
+      <div class="custom-area">
+        <h3>自定义模块</h3>
+        <div id="d-custom-list"></div>
+        <div class="form-row">
+          <input id="cm-name" class="ipt" placeholder="模块名（如：重要人物）" />
+          <input id="cm-content" class="ipt" placeholder="内容（JSON 或文本）" />
+          <button id="cm-add" class="btn primary">添加模块</button>
+        </div>
+      </div>
+      <div class="notes-area">
+        <h3>灵感备注</h3>
+        <div id="d-notes"></div>
+        <div class="form-row">
+          <input id="note-title" class="ipt short" placeholder="标题" />
+          <input id="note-body" class="ipt" placeholder="正文" />
+          <button id="note-add" class="btn primary">追加备注</button>
+        </div>
+      </div>
+    </section>
+  </template>
+
+  <!-- 编辑弹层 -->
+  <div id="modal" class="modal hidden">
+    <div class="modal-card">
+      <h3 id="modal-title">编辑字段</h3>
+      <textarea id="modal-textarea" class="ipt tall"></textarea>
+      <div class="modal-foot">
+        <button id="modal-cancel" class="btn">取消</button>
+        <button id="modal-save" class="btn primary">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/static/js/app.js"></script>
+</body>
+</html>
