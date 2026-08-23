@@ -216,11 +216,7 @@ func (h *CityHandler) UpdateModule(c *gin.Context) {
 		return
 	}
 	if err := h.svc.UpdateCustomModule(h.uid(c), id, mid, req.Name, req.Content); err != nil {
-		okMsg(c, "已更新", nil)
-		return
-	}
-	if strings.TrimSpace(req.Name) == "" || strings.TrimSpace(req.Content) == "" {
-		okMsg(c, "已更新", nil)
+		fail(c, err)
 		return
 	}
 	okMsg(c, "已更新", nil)

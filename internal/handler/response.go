@@ -46,7 +46,8 @@ const (
 func extractErrKind(err error) errKind {
 	switch {
 	case errors.Is(err, repository.ErrCityNotFound),
-		errors.Is(err, repository.ErrUserNotFound):
+		errors.Is(err, repository.ErrUserNotFound),
+		errors.Is(err, repository.ErrDetailNotFound):
 		return errNotFound
 	case errors.Is(err, repository.ErrForbidden):
 		return errForbidden

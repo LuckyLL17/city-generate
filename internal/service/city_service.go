@@ -155,10 +155,16 @@ func (s *CityService) AddCustomModule(userID, cityID uint, name, typ, content st
 	return d, nil
 }
 
-// UpdateCustomModule 更新自定义模块
+// UpdateCustomModule 更新自定义模块。
+// 先校验城市归属（城市须存在且属于当前用户），再以
+// id+city_id 复合定位目标模块并更新其名称与内容；
+// 模块不存在或不归属该城市时，错误从数据访问层原样传播。
 func (s *CityService) UpdateCustomModule(userID, cityID, detailID uint, name, content string) error {
 	if userID == 0 || cityID == 0 || detailID == 0 {
 		return errors.New("模块更新参数无效")
+	}
+	if _, err := s.repo.FindByIDAndOwner(cityID, userID); err != nil {
+		return err
 	}
 	d := &model.CityDetail{ID: detailID, CityID: cityID, ModuleName: name, Content: content}
 	return s.repo.UpdateDetail(d)

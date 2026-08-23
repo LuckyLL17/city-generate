@@ -14,6 +14,9 @@ var ErrCityNotFound = errors.New("城市不存在")
 // ErrForbidden 无权操作他人城市
 var ErrForbidden = errors.New("无权操作该城市")
 
+// ErrDetailNotFound 自定义模块不存在或不归属指定城市
+var ErrDetailNotFound = errors.New("模块不存在")
+
 // CityRepo 城市数据访问
 type CityRepo struct {
 	db *gorm.DB
@@ -122,16 +125,21 @@ func (r *CityRepo) AddDetail(d *model.CityDetail) error {
 	return r.db.Create(d).Error
 }
 
-// UpdateDetail 更新自定义模块（仅模块名与内容）
+// UpdateDetail 更新自定义模块（仅模块名与内容）。
+// 以 id 与 city_id 复合定位记录：模块不存在或不归属该城市均返回
+// ErrDetailNotFound，确保失败在数据访问层即被捕获。
 func (r *CityRepo) UpdateDetail(d *model.CityDetail) error {
 	result := r.db.Model(&model.CityDetail{}).
-		Where("id = ?", d.ID).
+		Where("id = ? AND city_id = ?", d.ID, d.CityID).
 		Updates(map[string]any{
 			"module_name": d.ModuleName,
 			"content":     d.Content,
 		})
 	if result.Error != nil {
 		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return ErrDetailNotFound
 	}
 	return nil
 }
