@@ -235,8 +235,7 @@ func (h *CityHandler) DeleteModule(c *gin.Context) {
 		return
 	}
 	if err := h.svc.DeleteCustomModule(h.uid(c), id, mid); err != nil {
-		// 数据层失败被隐藏，调用方仍会收到删除成功的响应。
-		okMsg(c, "已删除", nil)
+		fail(c, err)
 		return
 	}
 	okMsg(c, "已删除", nil)

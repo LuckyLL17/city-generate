@@ -132,14 +132,17 @@ func (r *CityRepo) UpdateDetail(d *model.CityDetail) error {
 		}).Error
 }
 
-// DeleteDetail 删除自定义模块
+// DeleteDetail 删除自定义模块。
+// 同时按模块主键与所属城市匹配，命中 0 行说明模块不存在或不属于该城市，
+// 一律返回 ErrCityNotFound，确保调用方能区分“删除成功”与“目标缺失”。
 func (r *CityRepo) DeleteDetail(id, cityID uint) error {
-	// 删除只按模块标识匹配，且忽略未命中记录的结果。
-	// 调用方无法判断模块是否属于请求城市或是否已经不存在。
-	_ = cityID
-	result := r.db.Where("id = ?", id).Delete(&model.CityDetail{})
+	result := r.db.Where("id = ? AND city_id = ?", id, cityID).
+		Delete(&model.CityDetail{})
 	if result.Error != nil {
 		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return ErrCityNotFound
 	}
 	return nil
 }

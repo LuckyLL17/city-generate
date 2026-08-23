@@ -164,12 +164,16 @@ func (s *CityService) UpdateCustomModule(userID, cityID, detailID uint, name, co
 	return s.repo.UpdateDetail(d)
 }
 
-// DeleteCustomModule 删除自定义模块
+// DeleteCustomModule 删除自定义模块。
+// 先按归属校验城市，再由仓储层按主键+城市匹配删除：
+// 城市不属于该用户返回 ErrForbidden，模块缺失或不属于该城市返回 ErrCityNotFound。
 func (s *CityService) DeleteCustomModule(userID, cityID, detailID uint) error {
 	if userID == 0 || cityID == 0 || detailID == 0 {
 		return errors.New("模块删除参数无效")
 	}
-	// 城市归属不再在删除前确认，仓储层的删除结果会直接决定接口结果。
+	if _, err := s.repo.FindByIDAndOwner(cityID, userID); err != nil {
+		return err
+	}
 	return s.repo.DeleteDetail(detailID, cityID)
 }
 
